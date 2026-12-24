@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes" />
+<title>شجرة عائلة عواد — مزامنة مباشرة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --navy-950: #061024;
+    --navy-900: #0b1d3a;
+    --navy-800: #132d58;
+    --navy-700: #1d3f75;
+    --gold-500: #d4af37;
+    --gold-400: #e5c76b;
+    --gold-300: #f3e1a6;
+    --white: #ffffff;
+    --danger: #ef4444;
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: radial-gradient(circle at top, #132d58 0%, #0b1d3a 55%, #061024 100%);
+    color: var(--white);
+    font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 40;
+    background: rgba(6, 16, 36, 0.94); backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(212, 175, 55, 0.35);
+    padding: 9px 12px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .topbar-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 8px; }
+  .brand-badge {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--gold-500), var(--gold-300));
+    color: var(--navy-950); font-weight: 800; display: grid; place-items: center; font-size: 16px;
+  }
+  .brand-title { font-size: 15px; font-weight: 800; color: var(--gold-300); line-height: 1.1; }
+  .brand-sub { font-size: 11px; color: #cbd5e1; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); display: inline-block; }
+  .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.err { background: var(--danger); }
+  .controls { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .btn {
+    border: 1px solid rgba(212, 175, 55, 0.4); background: rgba(19, 45, 88, 0.85);
+    color: var(--white); font-family: inherit; font-size: 11.5px; font-weight: 700;
+    padding: 5px 9px; border-radius: 9px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .btn-gold { background: linear-gradient(135deg, var(--gold-500), var(--gold-400)); color: var(--navy-950); border-color: var(--gold-300); }
+  .btn-danger { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+  .search-wrap { position: relative; flex: 1; min-width: 180px; }
+  .search-input {
+    width: 100%; padding: 6px 32px 6px 12px; border-radius: 10px;
+    border: 1px solid rgba(212, 175, 55, 0.45); background: rgba(11, 29, 58, 0.95);
+    color: var(--white); font-family: inherit; font-size: 13px; outline: none;
+  }
+  .search-clear {
+    position: absolute; left: 8px; top: 50%; transform: translateY(-50%);
+    background: none; border: none; color: var(--gold-300); font-size: 14px; cursor: pointer; display: none;
+  }
+  .search-results {
+    position: absolute; top: 100%; right: 0; left: 0; margin-top: 4px;
+    background: var(--navy-950); border: 1px solid var(--gold-500); border-radius: 10px;
+    max-height: 240px; overflow-y: auto; box-shadow: var(--shadow); display: none; z-index: 60;
+  }
+  .search-item {
+    padding: 9px 12px; display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07); cursor: pointer; font-size: 13px;
+  }
+  .search-item:hover { background: rgba(212, 175, 55, 0.14); }
+  .viewport { position: fixed; top: 96px; left: 0; right: 0; bottom: 0; overflow: hidden; touch-action: none; cursor: grab; }
+  .viewport.dragging { cursor: grabbing; }
+  .canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; padding: 40px 80px 140px; }
+  .tree, .tree ul, .tree li { position: relative; margin: 0; padding: 0; list-style: none; }
+  .tree ul { display: flex; justify-content: center; padding-top: 34px; }
+  .tree li { display: flex; flex-direction: column; align-items: center; padding: 0 10px; }
+  .tree ul::before { content: ''; position: absolute; top: 0; left: 50%; width: 2px; height: 34px; background: linear-gradient(to bottom, var(--gold-500), var(--gold-300)); }
+  .tree li::before, .tree li::after { content: ''; position: absolute; top: -17px; width: 50%; height: 17px; border-top: 2px solid rgba(229, 199, 107, 0.75); }
+  .tree li::before { right: 50%; border-left: 2px solid rgba(229, 199, 107, 0.75); border-top-left-radius: 10px; }
+  .tree li::after { left: 50%; border-right: 2px solid rgba(229, 199, 107, 0.75); border-top-right-radius: 10px; }
+  .tree li:only-child::before, .tree li:only-child::after { display: none; }
+  .tree li:only-child { padding-top: 0; }
+  .tree li:first-child::before, .tree li:last-child::after { border: 0 none; }
+  .tree li:last-child::before { border-left: 2px solid rgba(229, 199, 107, 0.75); border-top-left-radius: 10px; }
+  .tree li:first-child::after { border-right: 2px solid rgba(229, 199, 107, 0.75); border-top-right-radius: 10px; }
+  .tree ul li::before, .tree ul li::after { top: 0; height: 18px; }
+  .tree ul li > .node-card::before { content: ''; position: absolute; top: -18px; left: 50%; width: 2px; height: 18px; background: rgba(229, 199, 107, 0.75); }
+  .tree > ul::before, .tree > ul { padding-top: 0; }
+  .node-card {
+    position: relative; width: 178px;
+    background: linear-gradient(165deg, rgba(255, 255, 255, 0.98), rgba(241, 245, 249, 0.96));
+    color: var(--navy-950); border: 2px solid var(--gold-500); border-radius: 16px;
+    padding: 12px 10px 10px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+    display: flex; flex-direction: column; align-items: center; text-align: center; cursor: pointer;
+  }
+  .node-card.root-card {
+    width: 215px; background: linear-gradient(160deg, var(--navy-800), var(--navy-950));
+    color: var(--white); border: 2.5px solid var(--gold-300);
+  }
+  .node-card.highlighted { outline: 3px solid #38bdf8; box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.25); }
+  .avatar-box {
+    width: 68px; height: 68px; border-radius: 50%; border: 2.5px solid var(--gold-500);
+    overflow: hidden; background: var(--navy-900); display: grid; place-items: center; margin-bottom: 7px;
+  }
+  .avatar-box img { width: 100%; height: 100%; object-fit: cover; }
+  .avatar-initials { font-size: 22px; font-weight: 800; color: var(--gold-300); }
+  .node-name { font-size: 14px; font-weight: 800; line-height: 1.25; margin-bottom: 2px; }
+  .node-role { font-size: 11px; font-weight: 600; color: var(--navy-700); margin-bottom: 6px; }
+  .root-card .node-role { color: var(--gold-300); }
+  .node-meta { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; margin-bottom: 6px; }
+  .pill { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(11, 29, 58, 0.1); color: var(--navy-900); }
+  .root-card .pill { background: rgba(212, 175, 55, 0.2); color: var(--gold-300); }
+  .node-actions { display: flex; gap: 4px; width: 100%; justify-content: center; margin-top: 2px; }
+  .mini-btn {
+    border: 1px solid rgba(11, 29, 58, 0.2); background: rgba(11, 29, 58, 0.06); color: var(--navy-900);
+    font-family: inherit; font-size: 10px; font-weight: 700; padding: 3px 6px; border-radius: 7px; cursor: pointer;
+  }
+  .root-card .mini-btn { border-color: rgba(212, 175, 55, 0.45); background: rgba(212, 175, 55, 0.14); color: var(--gold-300); }
+  .toggle-btn {
+    margin-top: 6px; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--gold-500);
+    background: var(--navy-900); color: var(--gold-300); font-weight: 800; font-size: 14px; display: grid; place-items: center; cursor: pointer;
+  }
+  .zoom-bar {
+    position: fixed; bottom: 14px; left: 14px; z-index: 40; display: flex; gap: 6px;
+    background: rgba(6, 16, 36, 0.9); border: 1px solid rgba(212, 175, 55, 0.4); padding: 6px; border-radius: 12px;
+  }
+  .status-toast {
+    position: fixed; bottom: 14px; right: 14px; z-index: 70; background: var(--navy-950);
+    border: 1px solid var(--gold-500); color: var(--gold-300); padding: 8px 14px; border-radius: 10px;
+    font-size: 12px; font-weight: 700; opacity: 0; transition: opacity 0.2s ease; pointer-events: none;
+  }
+  .status-toast.show { opacity: 1; }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; padding: 16px; z-index: 80;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 460px; background: linear-gradient(165deg, var(--navy-900), var(--navy-950));
+    border: 1.5px solid var(--gold-500); border-radius: 18px; padding: 18px; box-shadow: var(--shadow); max-height: 88vh; overflow-y: auto;
+  }
+  .modal h3 { margin: 0 0 12px; color: var(--gold-300); font-size: 17px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; font-weight: 700; color: #e2e8f0; margin-bottom: 5px; }
+  .field input, .field textarea {
+    width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid rgba(212, 175, 55, 0.4);
+    background: rgba(6, 16, 36, 0.9); color: var(--white); font-family: inherit; font-size: 13px;
+  }
+  .photo-preview-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
+  .note-banner {
+    background: rgba(212, 175, 55, 0.12); border: 1px solid rgba(212, 175, 55, 0.35);
+    border-radius: 10px; padding: 9px 11px; font-size: 11.5px; color: var(--gold-300); margin-bottom: 12px; line-height: 1.55;
+  }
+  .code-box {
+    background: #020817; border: 1px solid rgba(212, 175, 55, 0.35); border-radius: 10px;
+    padding: 10px; font-family: monospace; font-size: 11px; color: #e2e8f0; overflow-x: auto;
+    white-space: pre; direction: ltr; text-align: left;
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-row">
+    <div class="brand">
+      <div class="brand-badge">ع</div>
+      <div>
+        <div class="brand-title">شجرة عائلة عواد</div>
+        <div class="brand-sub">
+          <span class="dot" id="syncDot"></span>
+          <span id="syncLabel">وضع محلي (غير مربوط)</span>
+          <span id="statsText">• الجد عواد • 8 فروع</span>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn btn-gold" id="syncSettingsBtn" type="button">ربط المزامنة</button>
+      <button class="btn" id="shareLinkBtn" type="button">نسخ رابط المشاركة</button>
+      <button class="btn" id="expandAllBtn" type="button">فتح الكل</button>
+      <button class="btn" id="collapseAllBtn" type="button">طي الفروع</button>
+      <button class="btn" id="exportBtn" type="button">تصدير</button>
+      <button class="btn" id="importBtn" type="button">استيراد</button>
+      <input type="file" id="importFileInput" accept="application/json" style="display:none" />
+    </div>
+  </div>
+  <div class="topbar-row">
+    <div class="search-wrap">
+      <input type="text" id="searchInput" class="search-input" placeholder="ابحث عن اسم في الشجرة (مثال: محمود، أحمد، عواد)..." autocomplete="off" />
+      <button type="button" class="search-clear" id="searchClear">✕</button>
+      <div class="search-results" id="searchResults"></div>
+    </div>
+  </div>
+</header>
+
+<main class="viewport" id="viewport">
+  <div class="canvas" id="canvas"><div class="tree" id="treeRoot"></div></div>
+</main>
+
+<div class="zoom-bar">
+  <button class="btn" id="zoomInBtn" type="button">+</button>
+  <button class="btn" id="zoomOutBtn" type="button">−</button>
+  <button class="btn" id="resetViewBtn" type="button">توسيط</button>
+</div>
+<div class="status-toast" id="toast"></div>
+
+<!-- Person Modal -->
+<div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h3 id="modalTitle">تعديل بيانات الشخص</h3>
+    <form id="personForm">
+      <input type="hidden" id="editPersonId" />
+      <input type="hidden" id="parentPersonId" />
+      <div class="field"><label for="personName">الاسم</label><input type="text" id="personName" required /></div>
+      <div class="field"><label for="personRelation">صلة القرابة / الوصف</label><input type="text" id="personRelation" /></div>
+      <div class="field"><label for="personNotes">ملاحظات</label><textarea id="personNotes" rows="2"></textarea></div>
+      <div class="field">
+        <label for="photoInput">الصورة الشخصية (من معرض الهاتف)</label>
+        <input type="file" id="photoInput" accept="image/*" />
+        <div class="photo-preview-row">
+          <div class="avatar-box" id="modalAvatarPreview" style="margin:0;width:58px;height:58px;"></div>
+          <button type="button" class="btn btn-danger" id="removePhotoBtn">حذف الصورة</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-danger" id="deletePersonBtn" style="margin-left:auto;">حذف الشخص</button>
+        <button type="button" class="btn" id="cancelModalBtn">إلغاء</button>
+        <button type="submit" class="btn btn-gold">حفظ ومزامنة</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Cloud Sync Config Modal -->
+<div class="modal-backdrop" id="syncModalBackdrop" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h3>إعداد المزامنة اللحظية المشتركة</h3>
+    <div class="note-banner">
+      حتى يظهر كل ما تضيفه أو تعدّله عند الآخرين فوراً، يجب أن يفتح الجميع نفس الرابط المرفوع (مثلاً Vercel/GitHub Pages) مع نفس معرف الغرفة، وتكون المزامنة متصلة بقاعدة بيانات سحابية (Firebase Realtime Database / Firestore).
+    </div>
+    <div class="field">
+      <label for="roomIdInput">معرف الشجرة المشتركة (Room ID)</label>
+      <input type="text" id="roomIdInput" placeholder="مثال: awwad-family-2026" />
+    </div>
+    <div class="field">
+      <label for="firebaseUrlInput">رابط قاعدة بيانات Firebase Realtime Database (اختياري)</label>
+      <input type="text" id="firebaseUrlInput" placeholder="https://YOUR-PROJECT-default-rtdb.firebaseio.com" />
+    </div>
+    <div class="field">
+      <label for="pinInput">رمز PIN للتعديل (اختياري — اتركه فارغاً للسماح للجميع)</label>
+      <input type="text" id="pinInput" placeholder="مثال: 1234" />
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="closeSyncModalBtn">إغلاق</button>
+      <button type="button" class="btn btn-gold" id="saveSyncConfigBtn">حفظ وربط</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const DB_NAME = 'AwwadFamilyTreeLive_v1';
+  const STORE_NAME = 'tree_state';
+  const STATE_KEY = 'main_tree';
+  const CFG_KEY = 'awwad_sync_cfg_v1';
+
+  const INITIAL_TREE = {
+    id: 'awwad', name: 'عواد', relation: 'الجد المؤسس', notes: '', photo: null, collapsed: false, updatedAt: 0,
+    children: [
+      { id: 'ahmad', name: 'أحمد', relation: 'ابن عواد', notes: '', photo: null, collapsed: true, children: [] },
+      { id: 'mohammad', name: 'محمد', relation: 'ابن عواد', notes: '', photo: null, collapsed: true, children: [] },
+      { id: 'khalil', name: 'خليل', relation: 'ابن عواد', notes: '', photo: null, collapsed: true, children: [] },
+      { id: 'jasem', name: 'جاسم', relation: 'ابن عواد', notes: '', photo: null, collapsed: true, children: [] },
+      { id: 'mahmoud', name: 'محمود', relation: 'ابن عواد', notes: 'صورة غير مؤكدة الربط — يُرجى التحقق أو استبدالها من المعرض', photo: null, collapsed: true, children: [] },
+      { id: 'hikmat', name: 'حكمت', relation: 'ابن عواد', notes: '', photo: null, collapsed: true, children: [] },
+      { id: 'hamoud', name: 'حمود', relation: 'ابن عواد', notes: '', photo: null, collapsed: true, children: [] },
+      { id: 'yousef', name: 'يوسف', relation: 'ابن عواد', notes: '', photo: null, collapsed: true, children: [] }
+    ]
+  };
+
+  function getSyncConfig() {
+    const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (_) {}
+    const roomId = (hashParams.get('room') || saved.roomId || 'awwad-family-main').trim();
+    const firebaseUrl = (hashParams.get('db') || saved.firebaseUrl || '').trim().replace(/\/+$/, '');
+    const pin = (saved.pin || '').trim();
+    return { roomId, firebaseUrl, pin };
+  }
+
+  function setSyncConfig(cfg) {
+    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  }
+
+  let syncCfg = getSyncConfig();
+  let treeData = JSON.parse(JSON.stringify(INITIAL_TREE));
+  let modalMode = 'edit', modalPhotoData = null;
+  let scale = 0.85, panX = 0, panY = 20, isDragging = false, dragStartX = 0, dragStartY = 0;
+  let pollTimer = null;
+  let lastRemoteStamp = 0;
+
+  const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('awwad_tree_' + syncCfg.roomId) : null;
+
+  function setSyncStatus(state, text) {
+    const dot = document.getElementById('syncDot');
+    const lbl = document.getElementById('syncLabel');
+    dot.className = 'dot ' + (state || '');
+    lbl.textContent = text;
+  }
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(STORE_NAME)) req.result.createObjectStore(STORE_NAME); };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function saveLocal(data) {
+    try {
+      const db = await openDB();
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(data, STATE_KEY + '_' + syncCfg.roomId);
+      await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    } catch (_) {
+      try { localStorage.setItem(DB_NAME + '_' + syncCfg.roomId, JSON.stringify(data)); } catch (__) {}
+    }
+  }
+  async function loadLocal() {
+    try {
+      const db = await openDB();
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(STATE_KEY + '_' + syncCfg.roomId);
+      const val = await new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+      if (val && val.id) return val;
+    } catch (_) {}
+    try {
+      const raw = localStorage.getItem(DB_NAME + '_' + syncCfg.roomId);
+      if (raw) { const p = JSON.parse(raw); if (p && p.id) return p; }
+    } catch (_) {}
+    return null;
+  }
+
+  async function pushRemote(data) {
+    if (!syncCfg.firebaseUrl) return false;
+    const url = `${syncCfg.firebaseUrl}/trees/${encodeURIComponent(syncCfg.roomId)}.json`;
+    const res = await fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return true;
+  }
+
+  async function pullRemote() {
+    if (!syncCfg.firebaseUrl) return null;
+    const url = `${syncCfg.firebaseUrl}/trees/${encodeURIComponent(syncCfg.roomId)}.json`;
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (data && data.id) return data;
+    return null;
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2300);
+  }
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+  function findNode(node, id) {
+    if (!node) return null;
+    if (node.id === id) return node;
+    for (const ch of (node.children || [])) { const f = findNode(ch, id); if (f) return f; }
+    return null;
+  }
+  function findParent(node, targetId, parent = null) {
+    if (!node) return null;
+    if (node.id === targetId) return parent;
+    for (const ch of (node.children || [])) { const p = findParent(ch, targetId, node); if (p) return p; }
+    return null;
+  }
+  function countDescendants(node) {
+    let t = 0;
+    for (const ch of (node.children || [])) t += 1 + countDescendants(ch);
+    return t;
+  }
+  function flattenNodes(node, path = [], out = []) {
+    const cur = [...path, node.name];
+    out.push({ node, pathText: cur.join(' ← ') });
+    for (const ch of (node.children || [])) flattenNodes(ch, cur, out);
+    return out;
+  }
+  function expandAncestorsTo(targetId) {
+    function dfs(node) {
+      if (node.id === targetId) return true;
+      for (const ch of (node.children || [])) { if (dfs(ch)) { node.collapsed = false; return true; } }
+      return false;
+    }
+    dfs(treeData);
+  }
+  function setAllCollapsed(node, val, isRoot = true) {
+    if (!isRoot) node.collapsed = val;
+    for (const ch of (node.children || [])) setAllCollapsed(ch, val, false);
+  }
+  function renderAvatarHTML(person) {
+    if (person.photo) return `<img src="${person.photo}" alt="${escapeHtml(person.name)}" />`;
+    return `<span class="avatar-initials">${escapeHtml((person.name || '؟').trim().charAt(0))}</span>`;
+  }
+  function renderNode(person, isRoot = false, highlightId = null) {
+    const li = document.createElement('li');
+    const card = document.createElement('div');
+    card.className = 'node-card' + (isRoot ? ' root-card' : '') + (person.id === highlightId ? ' highlighted' : '');
+    card.dataset.id = person.id;
+    const descCount = countDescendants(person);
+    const directCount = (person.children || []).length;
+    card.innerHTML = `
+      <div class="avatar-box">${renderAvatarHTML(person)}</div>
+      <div class="node-name">${escapeHtml(person.name)}</div>
+      <div class="node-role">${escapeHtml(person.relation || (isRoot ? 'الجد' : 'فرد من العائلة'))}</div>
+      <div class="node-meta">
+        <span class="pill">أبناء: ${directCount}</span>
+        ${descCount > directCount ? `<span class="pill">ذرية: ${descCount}</span>` : ''}
+      </div>
+      <div class="node-actions">
+        <button type="button" class="mini-btn" data-action="edit" data-id="${person.id}">تعديل / صورة</button>
+        <button type="button" class="mini-btn" data-action="add" data-id="${person.id}">+ إضافة فرع</button>
+      </div>
+      ${directCount > 0 ? `<button type="button" class="toggle-btn" data-action="toggle" data-id="${person.id}">${person.collapsed ? '+' : '−'}</button>` : ''}
+    `;
+    card.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      const action = btn ? btn.dataset.action : null;
+      if (action === 'edit') { e.stopPropagation(); openEditModal(person.id); }
+      else if (action === 'add') { e.stopPropagation(); openAddModal(person.id); }
+      else if (action === 'toggle') { e.stopPropagation(); person.collapsed = !person.collapsed; commitChange(null, false); }
+      else { if (directCount > 0) { person.collapsed = !person.collapsed; commitChange(null, false); } else openEditModal(person.id); }
+    });
+    li.appendChild(card);
+    if (directCount > 0 && !person.collapsed) {
+      const ul = document.createElement('ul');
+      for (const ch of person.children) ul.appendChild(renderNode(ch, false, highlightId));
+      li.appendChild(ul);
+    }
+    return li;
+  }
+  function renderTree(highlightId = null) {
+    const rootEl = document.getElementById('treeRoot');
+    rootEl.innerHTML = '';
+    const ul = document.createElement('ul');
+    ul.appendChild(renderNode(treeData, true, highlightId));
+    rootEl.appendChild(ul);
+    document.getElementById('statsText').textContent = `• الجد ${treeData.name} • ${(treeData.children || []).length} فروع • ${1 + countDescendants(treeData)} شخص`;
+  }
+
+  async function commitChange(highlightId = null, pushToCloud = true) {
+    treeData.updatedAt = Date.now();
+    lastRemoteStamp = treeData.updatedAt;
+    await saveLocal(treeData);
+    renderTree(highlightId);
+    if (bc) bc.postMessage({ type: 'tree_update', data: treeData });
+    if (pushToCloud && syncCfg.firebaseUrl) {
+      try {
+        await pushRemote(treeData);
+        setSyncStatus('live', 'متصل ومزامَن');
+        showToast('تم الحفظ والمزامنة للجميع');
+      } catch (_) {
+        setSyncStatus('err', 'خطأ في المزامنة');
+        showToast('حُفظ محلياً — تعذّر الإرسال للسحابة');
+      }
+    }
+  }
+
+  // Modal logic
+  const modalBackdrop = document.getElementById('modalBackdrop');
+  const personForm = document.getElementById('personForm');
+  const photoInput = document.getElementById('photoInput');
+  function openEditModal(id) {
+    const person = findNode(treeData, id); if (!person) return;
+    modalMode = 'edit'; modalPhotoData = person.photo || null;
+    document.getElementById('modalTitle').textContent = `تعديل: ${person.name}`;
+    document.getElementById('editPersonId').value = person.id;
+    document.getElementById('parentPersonId').value = '';
+    document.getElementById('personName').value = person.name || '';
+    document.getElementById('personRelation').value = person.relation || '';
+    document.getElementById('personNotes').value = person.notes || '';
+    photoInput.value = '';
+    document.getElementById('modalAvatarPreview').innerHTML = renderAvatarHTML({ name: person.name, photo: modalPhotoData });
+    document.getElementById('deletePersonBtn').style.display = (person.id === treeData.id) ? 'none' : 'inline-flex';
+    modalBackdrop.classList.add('open');
+  }
+  function openAddModal(parentId) {
+    const parent = findNode(treeData, parentId); if (!parent) return;
+    modalMode = 'add'; modalPhotoData = null;
+    document.getElementById('modalTitle').textContent = `إضافة ابن/فرع تحت: ${parent.name}`;
+    document.getElementById('editPersonId').value = '';
+    document.getElementById('parentPersonId').value = parent.id;
+    document.getElementById('personName').value = '';
+    document.getElementById('personRelation').value = `من ذرية ${parent.name}`;
+    document.getElementById('personNotes').value = '';
+    photoInput.value = '';
+    document.getElementById('modalAvatarPreview').innerHTML = renderAvatarHTML({ name: '؟', photo: null });
+    document.getElementById('deletePersonBtn').style.display = 'none';
+    modalBackdrop.classList.add('open');
+  }
+  function closeModal() { modalBackdrop.classList.remove('open'); }
+
+  photoInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxSide = 420; let w = img.width, h = img.height;
+        if (w > h && w > maxSide) { h = Math.round(h * maxSide / w); w = maxSide; }
+        else if (h > maxSide) { w = Math.round(w * maxSide / h); h = maxSide; }
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        modalPhotoData = canvas.toDataURL('image/jpeg', 0.78);
+        document.getElementById('modalAvatarPreview').innerHTML = renderAvatarHTML({ name: document.getElementById('personName').value || '؟', photo: modalPhotoData });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+  document.getElementById('removePhotoBtn').addEventListener('click', () => {
+    modalPhotoData = null; photoInput.value = '';
+    document.getElementById('modalAvatarPreview').innerHTML = renderAvatarHTML({ name: document.getElementById('personName').value || '؟', photo: null });
+  });
+  document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+  modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) closeModal(); });
+
+  personForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('personName').value.trim(); if (!name) return;
+    const relation = document.getElementById('personRelation').value.trim();
+    const notes = document.getElementById('personNotes').value.trim();
+    if (modalMode === 'edit') {
+      const person = findNode(treeData, document.getElementById('editPersonId').value);
+      if (person) { person.name = name; person.relation = relation; person.notes = notes; person.photo = modalPhotoData; await commitChange(person.id, true); }
+    } else {
+      const parent = findNode(treeData, document.getElementById('parentPersonId').value);
+      if (parent) {
+        const newId = 'p_' + Date.now();
+        parent.children = parent.children || [];
+        parent.children.push({ id: newId, name, relation, notes, photo: modalPhotoData, collapsed: false, children: [] });
+        parent.collapsed = false;
+        await commitChange(newId, true);
+      }
+    }
+    closeModal();
+  });
+
+  document.getElementById('deletePersonBtn').addEventListener('click', async () => {
+    const id = document.getElementById('editPersonId').value;
+    if (!id || id === treeData.id) return;
+    const parent = findParent(treeData, id); if (!parent) return;
+    parent.children = (parent.children || []).filter(c => c.id !== id);
+    await commitChange(parent.id, true);
+    closeModal();
+  });
+
+  // Sync modal
+  const syncModal = document.getElementById('syncModalBackdrop');
+  document.getElementById('syncSettingsBtn').addEventListener('click', () => {
+    document.getElementById('roomIdInput').value = syncCfg.roomId || '';
+    document.getElementById('firebaseUrlInput').value = syncCfg.firebaseUrl || '';
+    document.getElementById('pinInput').value = syncCfg.pin || '';
+    syncModal.classList.add('open');
+  });
+  document.getElementById('closeSyncModalBtn').addEventListener('click', () => syncModal.classList.remove('open'));
+  document.getElementById('saveSyncConfigBtn').addEventListener('click', async () => {
+    const roomId = (document.getElementById('roomIdInput').value || 'awwad-family-main').trim();
+    const firebaseUrl = (document.getElementById('firebaseUrlInput').value || '').trim().replace(/\/+$/, '');
+    const pin = (document.getElementById('pinInput').value || '').trim();
+    syncCfg = { roomId, firebaseUrl, pin };
+    setSyncConfig(syncCfg);
+    const params = new URLSearchParams();
+    params.set('room', roomId);
+    if (firebaseUrl) params.set('db', firebaseUrl);
+    location.hash = params.toString();
+    syncModal.classList.remove('open');
+    startPolling();
+    if (firebaseUrl) {
+      try {
+        const remote = await pullRemote();
+        if (remote && (remote.updatedAt || 0) > (treeData.updatedAt || 0)) {
+          treeData = remote;
+          await saveLocal(treeData);
+          renderTree();
+          showToast('تمت جلب أحدث نسخة من السحابة');
+        } else {
+          await pushRemote(treeData);
+          showToast('تم ربط الشجرة ومزامنتها');
+        }
+        setSyncStatus('live', 'متصل ومزامَن');
+      } catch (_) {
+        setSyncStatus('err', 'تحقق من رابط Firebase');
+        showToast('تعذّر الاتصال بقاعدة البيانات');
+      }
+    } else {
+      setSyncStatus('', 'وضع محلي (أضف رابط Firebase)');
+    }
+  });
+
+  document.getElementById('shareLinkBtn').addEventListener('click', async () => {
+    const params = new URLSearchParams();
+    params.set('room', syncCfg.roomId || 'awwad-family-main');
+    if (syncCfg.firebaseUrl) params.set('db', syncCfg.firebaseUrl);
+    const baseUrl = location.href.split('#')[0];
+    const shareUrl = baseUrl.startsWith('file://')
+      ? 'ارفع الملف أولاً على Vercel/GitHub Pages ثم أرسل الرابط مع #' + params.toString()
+      : baseUrl + '#' + params.toString();
+    try { await navigator.clipboard.writeText(shareUrl); showToast('تم نسخ رابط المشاركة'); }
+    catch (_) { prompt('انسخ الرابط:', shareUrl); }
+  });
+
+  function startPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    if (!syncCfg.firebaseUrl) return;
+    pollTimer = setInterval(async () => {
+      try {
+        const remote = await pullRemote();
+        if (remote && (remote.updatedAt || 0) > lastRemoteStamp) {
+          lastRemoteStamp = remote.updatedAt || Date.now();
+          treeData = remote;
+          await saveLocal(treeData);
+          renderTree();
+          setSyncStatus('live', 'متصل ومزامَن');
+          showToast('وصل تحديث جديد من العائلة');
+        }
+      } catch (_) {
+        setSyncStatus('err', 'انقطاع مؤقت');
+      }
+    }, 5000);
+  }
+
+  if (bc) {
+    bc.onmessage = async (ev) => {
+      if (ev.data && ev.data.type === 'tree_update' && ev.data.data) {
+        treeData = ev.data.data;
+        lastRemoteStamp = treeData.updatedAt || Date.now();
+        await saveLocal(treeData);
+        renderTree();
+      }
+    };
+  }
+
+  // Search, Pan/Zoom, Export/Import
+  const searchInput = document.getElementById('searchInput');
+  const searchResults = document.getElementById('searchResults');
+  const searchClear = document.getElementById('searchClear');
+  function runSearch() {
+    const q = searchInput.value.trim();
+    searchClear.style.display = q ? 'block' : 'none';
+    if (!q) { searchResults.style.display = 'none'; return; }
+    const matches = flattenNodes(treeData).filter(item => item.node.name.includes(q) || (item.node.relation || '').includes(q));
+    searchResults.innerHTML = matches.length ? '' : '<div class="search-item">لا توجد نتائج</div>';
+    for (const m of matches.slice(0, 20)) {
+      const row = document.createElement('div'); row.className = 'search-item';
+      row.innerHTML = `<span><strong>${escapeHtml(m.node.name)}</strong></span><span style="color:#cbd5e1;font-size:11px;">${escapeHtml(m.pathText)}</span>`;
+      row.addEventListener('click', async () => { expandAncestorsTo(m.node.id); await commitChange(m.node.id, false); searchResults.style.display = 'none'; focusNode(m.node.id); });
+      searchResults.appendChild(row);
+    }
+    searchResults.style.display = 'block';
+  }
+  searchInput.addEventListener('input', runSearch);
+  searchClear.addEventListener('click', () => { searchInput.value = ''; runSearch(); renderTree(null); });
+
+  const viewport = document.getElementById('viewport');
+  const canvas = document.getElementById('canvas');
+  function applyTransform() { canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`; }
+  function centerTree() {
+    const vw = viewport.clientWidth; const cw = canvas.scrollWidth || 1200;
+    scale = vw < 600 ? 0.55 : 0.85; panX = Math.max(16, (vw - cw * scale) / 2); panY = 24; applyTransform();
+  }
+  function focusNode(id) {
+    const el = canvas.querySelector(`.node-card[data-id="${id}"]`); if (!el) return;
+    const rect = el.getBoundingClientRect(); const vRect = viewport.getBoundingClientRect();
+    panX += (viewport.clientWidth / 2 - (rect.left + rect.width / 2 - vRect.left));
+    panY += (viewport.clientHeight / 3 - (rect.top + rect.height / 2 - vRect.top));
+    applyTransform();
+  }
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.node-card')) return;
+    isDragging = true; viewport.classList.add('dragging'); dragStartX = e.clientX - panX; dragStartY = e.clientY - panY;
+  });
+  window.addEventListener('pointermove', (e) => { if (!isDragging) return; panX = e.clientX - dragStartX; panY = e.clientY - dragStartY; applyTransform(); });
+  window.addEventListener('pointerup', () => { isDragging = false; viewport.classList.remove('dragging'); });
+  viewport.addEventListener('wheel', (e) => { e.preventDefault(); scale = Math.min(2.2, Math.max(0.3, scale * (e.deltaY < 0 ? 1.1 : 0.9))); applyTransform(); }, { passive: false });
+  document.getElementById('zoomInBtn').addEventListener('click', () => { scale = Math.min(2.2, scale * 1.15); applyTransform(); });
+  document.getElementById('zoomOutBtn').addEventListener('click', () => { scale = Math.max(0.3, scale * 0.85); applyTransform(); });
+  document.getElementById('resetViewBtn').addEventListener('click', centerTree);
+  document.getElementById('expandAllBtn').addEventListener('click', async () => { setAllCollapsed(treeData, false, true); await commitChange(null, false); });
+  document.getElementById('collapseAllBtn').addEventListener('click', async () => { setAllCollapsed(treeData, true, true); await commitChange(null, false); });
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(treeData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'awwad-family-tree-backup.json'; a.click(); URL.revokeObjectURL(url);
+    showToast('تم التصدير');
+  });
+  const importFileInput = document.getElementById('importFileInput');
+  document.getElementById('importBtn').addEventListener('click', () => importFileInput.click());
+  importFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || !parsed.id || !parsed.name) throw new Error('Invalid');
+      treeData = parsed; await commitChange(null, true); showToast('تمت الاستعادة والمزامنة');
+    } catch (_) { showToast('ملف غير صالح'); }
+    importFileInput.value = '';
+  });
+
+  (async function init() {
+    const local = await loadLocal();
+    if (local) treeData = local;
+    lastRemoteStamp = treeData.updatedAt || 0;
+    renderTree();
+    centerTree();
+    if (syncCfg.firebaseUrl) {
+      setSyncStatus('live', 'متصل ومزامَن');
+      startPolling();
+      try {
+        const remote = await pullRemote();
+        if (remote && (remote.updatedAt || 0) > lastRemoteStamp) {
+          treeData = remote;
+          lastRemoteStamp = remote.updatedAt || Date.now();
+          await saveLocal(treeData);
+          renderTree();
+        }
+      } catch (_) { setSyncStatus('err', 'تعذّر الجلب'); }
+    } else {
+      setSyncStatus('', 'وضع محلي — اضغط «ربط المزامنة»');
+    }
+  })();
+})();
+</script>
+</body>
+</html>
